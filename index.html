@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Mausdoku Studio</title>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Studio"><meta name="theme-color" content="#9333ea">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overscroll-behavior:none;touch-action:manipulation}
+body{font:15px system-ui,sans-serif;color:#4a3e4e;background:linear-gradient(135deg,#fff5f7,#f3e8ff);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;gap:6px;padding:8px}
+.tab{flex:1;padding:11px 4px;border:0;border-radius:10px;background:#fff;font-weight:600;color:#64748b;font-size:14px}
+.tab.on{background:#9333ea;color:#fff}
+main{flex:1;overflow-y:auto;padding:0 10px 20px}
+section[hidden]{display:none}
+.card{background:#fff;border-radius:14px;padding:10px;margin-bottom:10px;box-shadow:0 4px 14px #e879f926}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.b{padding:11px 14px;border:0;border-radius:10px;background:#c084fc;color:#fff;font-weight:700;font-size:14px}
+.b.g{background:#4ade80;color:#14532d}.b.d{background:#fca5a5;color:#7f1d1d}.b.s{background:#e2e8f0;color:#334155}.b.on{background:#9333ea;color:#fff}
+input{padding:9px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;width:66px;user-select:text;-webkit-user-select:text}
+input.w{flex:1;width:auto;min-width:0}
+input[type=color]{width:40px;height:36px;padding:0}
+input[type=range]{width:100%;padding:0}
+canvas{display:block;margin:6px auto;touch-action:none;border-radius:8px;background:#e2e8f0}
+#ed{position:fixed;inset:0;background:#fff5f7;z-index:9;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 8px) 10px env(safe-area-inset-bottom);overflow-y:auto}
+#ed.on{display:flex}
+.sw{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px #0005}
+.sw.on{border-color:#1e293b}
+.msg{font-size:13px;min-height:18px;margin:4px 0;line-height:1.5}
+.res{border-top:1px solid #e2e8f0;padding-top:6px;margin-top:6px}
+</style></head><body>
+<header><button class="tab" id="t_studio" onclick="show('studio')">🛠 Studio</button><button class="tab" id="t_tiling" onclick="show('tiling')">📐 Tiling</button><button class="tab" id="t_pub" onclick="show('pub')">☁️ Publish</button></header>
+<main>
+<section id="s_studio"><div class="card">
+<div class="row"><input class="w" id="ti" placeholder="Puzzle title" oninput="D.title=this.value;save()"></div>
+<div class="row">W <input id="w1" type="number" inputmode="numeric" onchange="dims(this.value,null)"> H <input id="h1" type="number" inputmode="numeric" onchange="dims(null,this.value)"></div>
+<canvas id="cv"></canvas>
+<div class="msg" style="text-align:center">Tap a block to edit it · drag to move it</div>
+<div class="row"><input id="bs" type="number" inputmode="numeric" value="6"><button class="b" onclick="add()">➕ Add block</button><button class="b d" onclick="clr()">Clear blocks</button></div>
+<div class="row"><button class="b s" onclick="newP()">📄 New puzzle</button></div>
+<div class="msg">Your work is saved automatically. Close the app any time and continue later.</div>
+</div></section>
+<section id="s_tiling" hidden><div class="card">
+<b>Tiling suggestions</b>
+<div class="row">W <input id="w2" type="number" inputmode="numeric" onchange="dims(this.value,null)"> H <input id="h2" type="number" inputmode="numeric" onchange="dims(null,this.value)"></div>
+<div class="row">Largest <input id="tmx" type="number" inputmode="numeric" value="12"> Smallest <input id="tmn" type="number" inputmode="numeric" value="4"></div>
+<div class="msg">Avoid small squares: <span id="tpv">2</span> (0 = just use few squares, 3 = strongly prefer big ones)</div>
+<input type="range" id="tpen" min="0" max="3" step="0.5" value="2" oninput="$('tpv').textContent=this.value">
+<div class="row"><button class="b" id="tgo" onclick="suggest()">✨ Suggest layouts</button></div>
+<div class="msg" id="tmsg"></div><div id="tres"></div>
+</div></section>
+<section id="s_pub" hidden><div class="card">
+<b>Publish to jsonbin</b>
+<div class="row"><input class="w" id="key" type="password" placeholder="jsonbin Master Key" onchange="cred.key=this.value.trim();save()"></div>
+<div class="row"><input class="w" id="bin" placeholder="Bin ID" onchange="cred.bin=this.value.trim();save()"></div>
+<div class="row"><button class="b g" onclick="publish()">🚀 Publish this puzzle</button></div>
+<div class="row"><button class="b s" onclick="refresh()">🔄 Show cloud list</button><button class="b s" onclick="restore()">↩ Undo last publish</button></div>
+<div class="msg" id="pmsg"></div>
+</div></section>
+</main>
+<div id="ed">
+<div class="row"><button class="b g" onclick="closeEd()">✓ Done</button><b id="edT" style="flex:1;text-align:center"></b><button class="b s" onclick="undo()">↩ Undo</button></div>
+<div class="row" id="pal" style="justify-content:center"></div>
+<div class="row" style="justify-content:center"><button class="b" id="tp" onclick="tool('paint')">🎨 Paint</button><button class="b s" id="tm" onclick="tool('mouse')">🐭 Mice</button></div>
+<canvas id="ec"></canvas>
+<div class="msg" id="st" style="text-align:center"></div>
+<div class="row" style="justify-content:center"><button class="b s" onclick="check()">🔍 Check puzzle</button><button class="b s" onclick="fill()">Fill solution</button><button class="b d" onclick="delBlock()">🗑 Delete</button></div>
+</div>
+<script>
+const $=id=>document.getElementById(id), KEY='mdstudio_v1', BIN0='6af157f3ac6210605a78c4e7', API='https://api.jsonbin.io/v3/b/';
+const PAL=['#fbcfe8','#f472b6','#e9d5ff','#c084fc','#bbf7d0','#4ade80','#fef08a','#fed7aa','#bae6fd','#38bdf8','#cbd5e1','#94a3b8','#ef4444','#f97316','#a16207','#1e293b'];
+let D={w:12,h:12,title:'',blocks:[],pub:null}, U={tab:'studio',edit:null,color:PAL[1],tool:'paint'}, cred={key:'',bin:BIN0};
+try{const j=JSON.parse(localStorage.getItem(KEY));if(j){D=j.D||D;U=Object.assign(U,j.U);cred=Object.assign(cred,j.cred)}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({D,U,cred}))}catch(e){}};
+addEventListener('pagehide',save);document.addEventListener('visibilitychange',save);
+// --- stop accidental double-tap zoom ---
+let lt=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-lt<350&&!/INPUT/.test(e.target.tagName))e.preventDefault();lt=n},{passive:false});
+['gesturestart','gesturechange','dblclick'].forEach(t=>document.addEventListener(t,e=>e.preventDefault()));
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+(()=>{const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');x.fillStyle='#9333ea';x.fillRect(0,0,180,180);x.font='110px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🐭',90,98);const l=document.createElement('link');l.rel='apple-touch-icon';l.href=c.toDataURL();document.head.appendChild(l)})();
+
+function show(t){U.tab=t;['studio','tiling','pub'].forEach(n=>{$('s_'+n).hidden=n!=t;$('t_'+n).classList.toggle('on',n==t)});if(t=='studio')draw();save()}
+function mk(s,x,y,i=0){const z=()=>Array.from({length:s},()=>Array(s).fill(0));return{id:'block_'+Date.now()+i+Math.floor(Math.random()*99),x,y,size:s,regions:z().map(r=>r.map((_,c)=>c)),colors:Object.fromEntries(Array.from({length:s},(_,i)=>[i,PAL[i%PAL.length]])),solved:false,playerGrid:z(),solutionGrid:z()}}
+const hit=(b,x,y,s)=>!(x+s<=b.x||x>=b.x+b.size||y+s<=b.y||y>=b.y+b.size);
+function dims(w,h){w=Math.max(1,Math.min(60,+w||D.w));h=Math.max(1,Math.min(60,+h||D.h));if(D.blocks.some(b=>b.x+b.size>w||b.y+b.size>h))alert('Some blocks would not fit. Move or delete them first.');else{D.w=w;D.h=h}['w1','w2'].forEach(i=>$(i).value=D.w);['h1','h2'].forEach(i=>$(i).value=D.h);draw();save()}
+function add(){const s=+$('bs').value||4;if(s>D.w||s>D.h)return alert('Block is bigger than the canvas.');for(let y=0;y<=D.h-s;y++)for(let x=0;x<=D.w-s;x++)if(!D.blocks.some(b=>hit(b,x,y,s))){D.blocks.push(mk(s,x,y));draw();save();return}alert('No free space for that block.')}
+function clr(){if(D.blocks.length&&confirm('Remove ALL blocks from this puzzle?')&&confirm('Really? This cannot be undone.')){D.blocks=[];draw();save()}}
+function newP(){if(confirm('Start a new empty puzzle? The current draft will be discarded.')){D={w:D.w,h:D.h,title:'',blocks:[],pub:null};$('ti').value='';draw();save()}}
+
+// --- studio canvas ---
+const cv=$('cv');let cs=20,drag=null;
+function draw(){const dpr=devicePixelRatio||1;cs=Math.max(4,Math.floor(Math.min(Math.min(innerWidth-44,520)/D.w,innerHeight*.5/D.h)));cv.width=D.w*cs*dpr;cv.height=D.h*cs*dpr;cv.style.width=D.w*cs+'px';cv.style.height=D.h*cs+'px';const x=cv.getContext('2d');x.scale(dpr,dpr);x.strokeStyle='#cbd5e1';x.lineWidth=.5;
+for(let i=0;i<=D.w;i++){x.beginPath();x.moveTo(i*cs,0);x.lineTo(i*cs,D.h*cs);x.stroke()}for(let i=0;i<=D.h;i++){x.beginPath();x.moveTo(0,i*cs);x.lineTo(D.w*cs,i*cs);x.stroke()}
+D.blocks.forEach(b=>{for(let r=0;r<b.size;r++)for(let c=0;c<b.size;c++){x.fillStyle=b.colors[b.regions[r][c]]||'#ccc';x.fillRect((b.x+c)*cs,(b.y+r)*cs,cs,cs)}x.strokeStyle='#9333ea';x.lineWidth=2;x.strokeRect(b.x*cs+1,b.y*cs+1,b.size*cs-2,b.size*cs-2);if(b.size*cs>30){x.font='bold '+Math.min(22,b.size*cs/3)+'px system-ui';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.strokeStyle='#0008';x.lineWidth=3;x.strokeText(b.size,(b.x+b.size/2)*cs,(b.y+b.size/2)*cs);x.fillText(b.size,(b.x+b.size/2)*cs,(b.y+b.size/2)*cs)}})}
+cv.onpointerdown=e=>{const r=cv.getBoundingClientRect(),px=Math.floor((e.clientX-r.left)/cs),py=Math.floor((e.clientY-r.top)/cs);const b=D.blocks.find(b=>px>=b.x&&px<b.x+b.size&&py>=b.y&&py<b.y+b.size);if(!b)return;cv.setPointerCapture(e.pointerId);drag={b,sx:e.clientX,sy:e.clientY,ox:b.x,oy:b.y,mv:false}};
+cv.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(Math.abs(dx)+Math.abs(dy)>8)drag.mv=true;if(!drag.mv)return;const b=drag.b,nx=Math.max(0,Math.min(D.w-b.size,drag.ox+Math.round(dx/cs))),ny=Math.max(0,Math.min(D.h-b.size,drag.oy+Math.round(dy/cs)));if((nx!=b.x||ny!=b.y)&&!D.blocks.some(o=>o!==b&&hit(o,nx,ny,b.size))){b.x=nx;b.y=ny;draw()}};
+cv.onpointerup=()=>{if(!drag)return;const d=drag;drag=null;if(d.mv)save();else openEd(d.b.id)};
+cv.onpointercancel=()=>{drag=null;draw();save()};
+
+// --- block editor ---
+const ec=$('ec');let ecs=30,hist=[],ps=false,last=null,mval=null,lastSol=null;
+const eb=()=>D.blocks.find(b=>b.id===U.edit);
+function openEd(id){U.edit=id;hist=[];lastSol=null;$('ed').classList.add('on');$('edT').textContent=eb().size+'×'+eb().size+' block';pal();tool(U.tool);drawEd();stat();save()}
+function closeEd(){U.edit=null;$('ed').classList.remove('on');draw();save()}
+function delBlock(){if(confirm('Delete this block?')){D.blocks=D.blocks.filter(b=>b.id!==U.edit);closeEd()}}
+function pal(){const p=$('pal');p.innerHTML='';PAL.forEach(h=>{const d=document.createElement('div');d.className='sw'+(h==U.color?' on':'');d.style.background=h;d.onclick=()=>{U.color=h;tool('paint');pal();save()};p.appendChild(d)});const c=document.createElement('input');c.type='color';c.value=U.color;c.onchange=()=>{U.color=c.value;tool('paint');pal();save()};p.appendChild(c)}
+function tool(t){U.tool=t;$('tp').className='b'+(t=='paint'?'':' s');$('tm').className='b'+(t=='mouse'?'':' s')}
+const snap=()=>{const b=eb();hist.push(JSON.stringify([b.regions,b.colors,b.solutionGrid]));if(hist.length>60)hist.shift()};
+function undo(){const b=eb();if(!hist.length)return;[b.regions,b.colors,b.solutionGrid]=JSON.parse(hist.pop());drawEd();stat();save()}
+function drawEd(){const b=eb();if(!b)return;const dpr=devicePixelRatio||1,N=b.size;ecs=Math.floor(Math.min(innerWidth-24,innerHeight*.5)/N);ec.width=N*ecs*dpr;ec.height=N*ecs*dpr;ec.style.width=ec.style.height=N*ecs+'px';const x=ec.getContext('2d');x.scale(dpr,dpr);
+for(let r=0;r<N;r++)for(let c=0;c<N;c++){x.fillStyle=b.colors[b.regions[r][c]]||'#ccc';x.fillRect(c*ecs,r*ecs,ecs,ecs)}
+x.strokeStyle='#0002';x.lineWidth=1;for(let i=1;i<N;i++){x.beginPath();x.moveTo(i*ecs,0);x.lineTo(i*ecs,N*ecs);x.moveTo(0,i*ecs);x.lineTo(N*ecs,i*ecs);x.stroke()}
+x.strokeStyle='#1e293b';x.lineWidth=2.5;x.beginPath();for(let r=0;r<N;r++)for(let c=0;c<N;c++){if(c<N-1&&b.regions[r][c]!=b.regions[r][c+1]){x.moveTo((c+1)*ecs,r*ecs);x.lineTo((c+1)*ecs,(r+1)*ecs)}if(r<N-1&&b.regions[r][c]!=b.regions[r+1][c]){x.moveTo(c*ecs,(r+1)*ecs);x.lineTo((c+1)*ecs,(r+1)*ecs)}}x.stroke();x.strokeRect(0,0,N*ecs,N*ecs);
+x.font=Math.floor(ecs*.65)+'px serif';x.textAlign='center';x.textBaseline='middle';for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(b.solutionGrid[r][c])x.fillText('🐭',(c+.5)*ecs,(r+.55)*ecs)}
+function apply(e){const b=eb(),r=ec.getBoundingClientRect(),c=Math.floor((e.clientX-r.left)/ecs),y=Math.floor((e.clientY-r.top)/ecs);if(c<0||y<0||c>=b.size||y>=b.size||last===c+','+y)return;last=c+','+y;
+if(U.tool=='paint'){let id=Object.keys(b.colors).find(k=>b.colors[k]===U.color);if(id===undefined){id=Math.max(-1,...Object.keys(b.colors).map(Number))+1;b.colors[id]=U.color}b.regions[y][c]=+id}
+else{if(mval===null)mval=b.solutionGrid[y][c]?0:1;b.solutionGrid[y][c]=mval}drawEd()}
+ec.onpointerdown=e=>{if(!eb())return;ec.setPointerCapture(e.pointerId);snap();ps=true;last=null;mval=null;lastSol=null;apply(e)};
+ec.onpointermove=e=>{if(ps)apply(e)};ec.onpointerup=ec.onpointercancel=()=>{if(ps){ps=false;save();stat()}};
+function stat(extra){const b=eb();if(!b)return;const n=new Set(b.regions.flat()).size,m=b.solutionGrid.flat().filter(Boolean).length;$('st').innerHTML=`🎨 ${n}/${b.size} colors ${n==b.size?'✅':'⚠️'} · 🐭 ${m}/${b.size}`+(extra?'<br>'+extra:'')}
+function solve(b,touch){const N=b.size,ids=[...new Set(b.regions.flat())];if(ids.length!=N)return null;const ri=b.regions.map(r=>r.map(v=>ids.indexOf(v))),cols=Array(N).fill(-1);let cnt=0,nodes=0,sol=null;
+(function go(r,cm,rm){if(++nodes>3e6){cnt=-1;return}if(r==N){cnt++;if(!sol)sol=cols.slice();return}for(let c=0;c<N&&cnt>=0&&cnt<2;c++){const g=ri[r][c];if((cm>>c&1)||(rm>>g&1))continue;if(touch&&r&&Math.abs(cols[r-1]-c)<2)continue;cols[r]=c;go(r+1,cm|1<<c,rm|1<<g)}})(0,0,0);return{cnt,sol}}
+function valid(b){const N=b.size,R=Array(N).fill(0),C=Array(N).fill(0),G={};for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(b.solutionGrid[r][c]){R[r]++;C[c]++;const g=b.regions[r][c];G[g]=(G[g]||0)+1}return R.every(v=>v==1)&&C.every(v=>v==1)&&new Set(b.regions.flat()).size==Object.keys(G).length&&Object.values(G).every(v=>v==1)?'valid ✅':'breaks a rule ⚠️'}
+function check(){const b=eb(),a=solve(b,0);if(!a)return stat('⚠️ Use exactly '+b.size+' colors first');const t=solve(b,1),f=r=>r.cnt<0?'too big to check':r.cnt==0?'no solution ❌':r.cnt==1?'unique ✅':'several solutions ⚠️';lastSol=(t.cnt==1?t:a.cnt>0?a:t).sol;stat(`Row/column/color rules: ${f(a)}<br>…plus no-touching: ${f(t)}<br>Your mice: ${valid(b)}`)}
+function fill(){if(!lastSol)check();if(!lastSol)return;const b=eb();snap();b.solutionGrid=b.solutionGrid.map(r=>r.map(()=>0));lastSol.forEach((c,r)=>b.solutionGrid[r][c]=1);drawEd();stat('Mice filled from solver');save()}
+
+// --- tiling suggestions ---
+let tres=[];
+async function search(W,H,mn,mx,pen){const ok=[true];for(let i=1;i<=Math.max(W,H);i++){ok[i]=false;for(let s=mn;s<=Math.min(mx,i);s++)if(ok[i-s]){ok[i]=true;break}}if(!ok[W]||!ok[H])return[];
+const real=s=>1+pen*3*((mx+1-s)/mx)**2,out=new Map();
+for(let run=0;run<10;run++){const nz=Array.from({length:mx+1},()=>run?.75+Math.random()*.5:1),cs=s=>nz[s]*real(s),base=cs(mx)/(mx*mx);let fr=[{sky:Array(W).fill(0),c:0,a:0,t:null}];
+while(fr.length){const nx=new Map();for(const st of fr){const sky=st.sky;let y=1e9,x0=0;for(let i=0;i<W;i++)if(sky[i]<y){y=sky[i];x0=i}let w=1;while(x0+w<W&&sky[x0+w]===y)w++;
+for(let s=mn;s<=Math.min(mx,w,H-y);s++){if(!ok[w-s]||!ok[H-y-s])continue;const c=st.c+cs(s),a=st.a+s*s,t={x:x0,y,s,p:st.t};
+if(a===W*H){const tl=[];for(let n=t;n;n=n.p)tl.push({x:n.x,y:n.y,s:n.s});const k=tl.map(q=>q.s).sort((p,q)=>q-p).join(),cost=tl.reduce((q,n)=>q+real(n.s),0),o=out.get(k);if(!o||o.cost>cost)out.set(k,{tl,cost})}
+else{const ns=sky.slice();for(let i=0;i<s;i++)ns[x0+i]=y+s;const k=ns.join(),sc=c+(W*H-a)*base,o=nx.get(k);if(!o||o.sc>sc)nx.set(k,{sky:ns,c,a,t,sc})}}}
+fr=[...nx.values()].sort((p,q)=>p.sc-q.sc).slice(0,600)}
+$('tmsg').textContent='Searching… '+(run+1)+'/10';await new Promise(r=>setTimeout(r))}
+return[...out.values()].sort((p,q)=>p.cost-q.cost).slice(0,6)}
+async function suggest(){const W=D.w,H=D.h,mx=Math.min(+$('tmx').value||12,W,H),mn0=Math.max(1,+$('tmn').value||4),pen=+$('tpen').value;$('tgo').disabled=true;$('tres').innerHTML='';let m=mn0;tres=[];
+for(;m>=1;m--){tres=await search(W,H,m,mx,pen);if(tres.length)break}
+$('tgo').disabled=false;if(!tres.length){$('tmsg').textContent='No tiling found for '+W+'×'+H+' with squares up to '+mx+'. Try a larger maximum.';return}
+$('tmsg').textContent=(m<mn0?`No tiling with smallest ${mn0}; using smallest ${m}. `:'')+'Best first:';
+tres.forEach((r,i)=>{const d=document.createElement('div');d.className='res';const c=document.createElement('canvas'),k=Math.max(2,Math.floor(Math.min(220,innerWidth-60)/Math.max(W,H))),x=c.getContext('2d');c.width=W*k;c.height=H*k;c.style.width=W*k+'px';c.style.height=H*k+'px';
+r.tl.forEach(t=>{x.fillStyle=`hsl(${(t.s*37)%360} 70% 80%)`;x.fillRect(t.x*k,t.y*k,t.s*k,t.s*k);x.strokeStyle='#475569';x.lineWidth=1.5;x.strokeRect(t.x*k,t.y*k,t.s*k,t.s*k);if(t.s*k>14){x.fillStyle='#334155';x.font='bold '+Math.min(16,t.s*k/2.5)+'px system-ui';x.textAlign='center';x.textBaseline='middle';x.fillText(t.s,(t.x+t.s/2)*k,(t.y+t.s/2)*k)}});
+const h={};r.tl.forEach(t=>h[t.s]=(h[t.s]||0)+1);const tx=document.createElement('div');tx.className='msg';tx.textContent=`${r.tl.length} squares: `+Object.keys(h).sort((a,b)=>b-a).map(s=>`${s}×${s} ×${h[s]}`).join(' · ');
+const bt=document.createElement('button');bt.className='b g';bt.textContent='Use this layout';bt.onclick=()=>useLayout(i);d.append(c,tx,bt);$('tres').appendChild(d)})}
+function useLayout(i){if(D.blocks.length&&!confirm('Replace the current blocks? Their colors and solutions will be lost.'))return;D.blocks=tres[i].tl.map((t,j)=>mk(t.s,t.x,t.y,j));save();show('studio')}
+
+// --- jsonbin ---
+const pm=t=>$('pmsg').innerHTML=t;
+async function api(m,body){const r=await fetch(API+cred.bin+(m=='GET'?'/latest?t='+Date.now():''),{method:m,headers:{'Content-Type':'application/json','X-Master-Key':cred.key},body:body&&JSON.stringify(body)});if(!r.ok)throw Error('jsonbin answered '+r.status);return r.json()}
+async function levels(){cred.key=$('key').value.trim();cred.bin=$('bin').value.trim();save();if(!cred.key||!cred.bin)throw Error('Enter Master Key and Bin ID.');const j=await api('GET'),L=(j.record||j).levels;if(!Array.isArray(L))throw Error('No "levels" list found in the bin.');return L}
+async function refresh(){try{pm('Loading…');const L=await levels();pm(`☁️ ${L.length} puzzles:<br>`+L.map((l,i)=>`${i+1}. ${l.title||'(no title)'}`).join('<br>'))}catch(e){pm('⚠️ '+e.message+' Nothing was changed.')}}
+async function publish(){if(!D.blocks.length)return pm('Add at least one block first.');if(D.pub&&!confirm('This draft was already published. Publish it again as a new copy?'))return;
+const bad=D.blocks.filter(b=>new Set(b.regions.flat()).size!=b.size).length;if(bad&&!confirm(bad+' block(s) do not have exactly as many colors as their size. Publish anyway?'))return;
+try{pm('Contacting jsonbin…');const L=await levels(),title=D.title.trim()||'Puzzle #'+(L.length+1);if(!confirm(`Add "${title}" to the cloud list? It currently has ${L.length} puzzles.`))return pm('Cancelled.');
+localStorage.setItem('mdbackup',JSON.stringify(L));const z=s=>Array.from({length:s},()=>Array(s).fill(0)),lv={id:'level_'+Date.now(),title,canvasWidth:D.w,canvasHeight:D.h,blocks:D.blocks.map(b=>({id:b.id,x:b.x,y:b.y,size:b.size,regions:b.regions,colors:b.colors,solutionGrid:b.solutionGrid,solved:false,playerGrid:z(b.size)}))};
+await api('PUT',{levels:[...L,lv]});D.pub=lv.id;save();pm(`✅ Published "${title}" (${L.length+1} puzzles in the cloud). Use "New puzzle" in Studio when you want to start the next one.`)}catch(e){pm('⚠️ '+e.message+' Nothing was changed.')}}
+async function restore(){const b=localStorage.getItem('mdbackup');if(!b)return pm('No backup yet.');const L=JSON.parse(b);if(!confirm(`Put the cloud list back to the ${L.length} puzzles it had before your last publish?`))return;try{await levels();await api('PUT',{levels:L});pm('✅ Cloud list restored ('+L.length+' puzzles).')}catch(e){pm('⚠️ '+e.message)}}
+
+// --- start ---
+$('ti').value=D.title;$('key').value=cred.key;$('bin').value=cred.bin;dims(D.w,D.h);show(U.tab);if(U.edit&&eb())openEd(U.edit);else U.edit=null;
+addEventListener('resize',()=>{draw();drawEd()});
+</script></body></html>
